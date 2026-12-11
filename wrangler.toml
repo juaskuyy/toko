@@ -1,8 +1,0 @@
-name = "juarawr-shop"
-main = "src/index.js"
-compatibility_date = "2026-12-12"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "toko-db"
-database_id = "1dfe9597-32e8-4939-989b-55c7db4f0e94"
