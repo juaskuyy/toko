@@ -47,3 +47,11 @@ HTTPS aktif otomatis.
 - Pembayaran tetap manual (QRIS, e-wallet, transfer). Pelanggan diarahkan ke WhatsApp admin.
 - Percobaan login salah dibatasi (6 kali per 15 menit), pesanan dibatasi 8 per 10 menit per pengunjung.
 - Ganti kata sandi: ubah ADMIN_PASSWORD lalu deploy ulang.
+
+## Jika Cloudflare mengarahkan ke Workers (bukan Pages)
+Paket ini juga jalan sebagai Worker. Sudah ada `wrangler.jsonc` dan `worker.js`.
+1. Buka D1, klik database `toko-db`, salin Database ID.
+2. Di GitHub, edit `wrangler.jsonc`, ganti `GANTI_DENGAN_ID_DATABASE` dengan ID itu, commit.
+3. Workers & Pages, Create application, From Git repository, pilih repo. Build command kosong, deploy command `npx wrangler deploy`.
+4. Setelah deploy, buka proyek, Settings, Variables and Secrets, tambahkan `ADMIN_PASSWORD` (Secret), lalu deploy ulang.
+5. Domain: Settings, Domains & Routes, Add, Custom domain.
