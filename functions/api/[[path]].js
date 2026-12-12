@@ -29,7 +29,8 @@ function init(db) {
           id TEXT PRIMARY KEY, pos INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, cat TEXT NOT NULL,
           sub TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL, promo INTEGER NOT NULL DEFAULT 0,
           descr TEXT NOT NULL DEFAULT '', img TEXT NOT NULL DEFAULT '', info TEXT NOT NULL DEFAULT '',
-          stock INTEGER, out INTEGER NOT NULL DEFAULT 0, demo INTEGER NOT NULL DEFAULT 0)`),
+          stock INTEGER, out INTEGER NOT NULL DEFAULT 0, demo INTEGER NOT NULL DEFAULT 0,
+          variants TEXT NOT NULL DEFAULT '[]')`),
         db.prepare(`CREATE TABLE IF NOT EXISTS vouchers (
           code TEXT PRIMARY KEY, type TEXT NOT NULL, value INTEGER NOT NULL,
           min INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, demo INTEGER NOT NULL DEFAULT 0)`),
@@ -37,11 +38,18 @@ function init(db) {
           id TEXT PRIMARY KEY, ref TEXT NOT NULL, ts INTEGER NOT NULL, name TEXT NOT NULL, pay TEXT NOT NULL DEFAULT '',
           status TEXT NOT NULL, voucher TEXT NOT NULL DEFAULT '', items TEXT NOT NULL, subtotal INTEGER NOT NULL,
           discount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '',
-          source TEXT NOT NULL DEFAULT 'web')`),
+          source TEXT NOT NULL DEFAULT 'web', fs TEXT NOT NULL DEFAULT 'baru')`),
         db.prepare('CREATE INDEX IF NOT EXISTS orders_ts ON orders (ts)'),
         db.prepare('CREATE TABLE IF NOT EXISTS images (id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL)'),
         db.prepare('CREATE TABLE IF NOT EXISTS rl (k TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)'),
       ]);
+      // Database lama: tambahkan kolom baru bila belum ada (error "duplicate column" diabaikan).
+      for (const q of [
+        "ALTER TABLE products ADD COLUMN variants TEXT NOT NULL DEFAULT '[]'",
+        "ALTER TABLE orders ADD COLUMN fs TEXT NOT NULL DEFAULT 'baru'",
+      ]) {
+        try { await db.prepare(q).run(); } catch (e) {}
+      }
       const seeded = await db.prepare("SELECT v FROM kv WHERE k='seeded'").first();
       if (!seeded) await seed(db);
     })().catch((e) => {
@@ -85,6 +93,14 @@ async function seed(db) {
     )
   );
   st.push(
+    db
+      .prepare("UPDATE products SET variants=? WHERE id='s3'")
+      .bind(JSON.stringify([
+        { name: 'Ukuran', opts: [{ l: 'Reguler', add: 0 }, { l: 'Large', add: 4000 }] },
+        { name: 'Suhu', opts: [{ l: 'Es', add: 0 }, { l: 'Panas', add: 0 }] },
+      ]))
+  );
+  st.push(
     db.prepare("INSERT OR IGNORE INTO vouchers (code,type,value,min,active,demo) VALUES ('PROMO10','pct',10,50000,0,1)")
   );
   st.push(db.prepare("INSERT OR REPLACE INTO kv (k,v) VALUES ('seeded','1')"));
@@ -99,16 +115,39 @@ async function getSettings(db) {
   } catch (e) {}
   return { ...DEFAULT_SETTINGS, ...s, subs: { ...DEFAULT_SETTINGS.subs, ...(s.subs || {}) } };
 }
+function parseVariants(v) {
+  try {
+    const a = typeof v === 'string' ? JSON.parse(v || '[]') : v;
+    return cleanVariants(a);
+  } catch (e) {
+    return [];
+  }
+}
+// Rapikan varian: maksimal 3 grup, 12 pilihan per grup, tambahan harga >= 0.
+function cleanVariants(a) {
+  if (!Array.isArray(a)) return [];
+  const out = [];
+  for (const g of a.slice(0, 3)) {
+    const name = str(g && g.name, 30);
+    const opts = [];
+    for (const o of Array.isArray(g && g.opts) ? g.opts.slice(0, 12) : []) {
+      const l = str(o && o.l, 40);
+      if (l) opts.push({ l, add: int(o.add, 0, 1e8) || 0 });
+    }
+    if (name && opts.length) out.push({ name, opts });
+  }
+  return out;
+}
 const prodOut = (r) => ({
   id: r.id, name: r.name, cat: r.cat, sub: r.sub, price: r.price, promo: r.promo, desc: r.descr,
   img: r.img, info: r.info, stock: r.stock === null || r.stock === undefined ? null : r.stock,
-  out: !!r.out, demo: !!r.demo,
+  out: !!r.out, demo: !!r.demo, variants: parseVariants(r.variants),
 });
 const unitPrice = (p) => (p.promo > 0 && p.promo < p.price ? p.promo : p.price);
 const orderOut = (r) => ({
   id: r.id, ref: r.ref, ts: r.ts, name: r.name, pay: r.pay, status: r.status, voucher: r.voucher,
   items: JSON.parse(r.items || '[]'), subtotal: r.subtotal, discount: r.discount, total: r.total,
-  note: r.note, source: r.source,
+  note: r.note, source: r.source, fs: r.fs || 'baru',
 });
 
 /* ---------------- util ---------------- */
@@ -218,14 +257,30 @@ async function buildOrder(db, b, { web }) {
   for (const r of rawItems) {
     const id = str(r && r.id, 40);
     const qty = int(r && r.qty, 1, 99);
-    if (!id || !qty || seen.has(id)) continue;
-    seen.add(id);
+    if (!id || !qty) continue;
     const p = await db.prepare('SELECT * FROM products WHERE id=?').bind(id).first();
     if (!p) return { error: 'Ada produk yang sudah tidak tersedia. Muat ulang halaman.' };
     if (p.out && web) return { error: p.name + ' sedang habis.' };
     const info = str(r.info, 200);
     if (web && p.info && !info) return { error: 'Lengkapi "' + p.info + '" untuk ' + p.name + '.' };
-    items.push({ id, name: p.name, cat: p.cat, qty, price: unitPrice(p), info });
+    let add = 0;
+    const picked = [];
+    const labels = [];
+    const sel = Array.isArray(r.sel) ? r.sel : [];
+    for (const [gi, g] of parseVariants(p.variants).entries()) {
+      let idx = int(sel[gi], 0, g.opts.length - 1);
+      if (sel[gi] === undefined || sel[gi] === null || idx === null) {
+        if (web) return { error: 'Pilih ' + g.name + ' untuk ' + p.name + '.' };
+        idx = 0;
+      }
+      add += g.opts[idx].add;
+      picked.push(idx);
+      labels.push(g.name + ': ' + g.opts[idx].l);
+    }
+    const key = id + '|' + picked.join('.') + '|' + info;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({ id, name: p.name, cat: p.cat, qty, price: unitPrice(p) + add, info, opts: labels.join(', ') });
   }
   if (!items.length) return { error: 'Pilih minimal satu produk.' };
   const sub = items.reduce((s, i) => s + i.price * i.qty, 0);
@@ -410,15 +465,15 @@ export async function onRequest(context) {
         const cat = b.cat === 'digital' ? 'digital' : 'food';
         const stock = b.stock === null || b.stock === '' || b.stock === undefined ? null : int(b.stock, 0, 1e6);
         const img = /^[a-f0-9]{16}$/.test(str(b.img, 20)) ? b.img : '';
-        const vals = [name, cat, str(b.sub, 40), price, promo, str(b.desc, 600), img, str(b.info, 80), stock, b.out ? 1 : 0];
+        const vals = [name, cat, str(b.sub, 40), price, promo, str(b.desc, 600), img, str(b.info, 80), stock, b.out ? 1 : 0, JSON.stringify(cleanVariants(b.variants))];
         if (method === 'POST') {
           const m = await db.prepare('SELECT COALESCE(MAX(pos),0)+1 AS p FROM products').first();
           const pid = rid();
-          await db.prepare('INSERT INTO products (id,pos,name,cat,sub,price,promo,descr,img,info,stock,out,demo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)').bind(pid, m.p, ...vals).run();
+          await db.prepare('INSERT INTO products (id,pos,name,cat,sub,price,promo,descr,img,info,stock,out,variants,demo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)').bind(pid, m.p, ...vals).run();
           return json({ ok: true, id: pid });
         }
         if (!id) return fail('ID produk kosong.');
-        await db.prepare('UPDATE products SET name=?,cat=?,sub=?,price=?,promo=?,descr=?,img=?,info=?,stock=?,out=?,demo=0 WHERE id=?').bind(...vals, id).run();
+        await db.prepare('UPDATE products SET name=?,cat=?,sub=?,price=?,promo=?,descr=?,img=?,info=?,stock=?,out=?,variants=?,demo=0 WHERE id=?').bind(...vals, id).run();
         return json({ ok: true });
       }
       if (method === 'DELETE' && id) {
@@ -473,9 +528,14 @@ export async function onRequest(context) {
       }
       if (method === 'PATCH' && id) {
         const b = await body(request);
-        if (!['menunggu', 'lunas', 'batal'].includes(b.status)) return fail('Status tidak dikenal.');
         const o = await db.prepare('SELECT * FROM orders WHERE id=?').bind(id).first();
         if (!o) return fail('Transaksi tidak ditemukan.', 404);
+        if (b.fs !== undefined) {
+          if (!['baru', 'proses', 'selesai'].includes(b.fs)) return fail('Tahap pesanan tidak dikenal.');
+          await db.prepare('UPDATE orders SET fs=? WHERE id=?').bind(b.fs, id).run();
+        }
+        if (b.status === undefined) return json({ ok: true });
+        if (!['menunggu', 'lunas', 'batal'].includes(b.status)) return fail('Status tidak dikenal.');
         if (o.status !== b.status) {
           const items = JSON.parse(o.items || '[]');
           if (o.status !== 'batal' && b.status === 'batal') await giveStock(db, items);
