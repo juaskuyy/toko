@@ -75,8 +75,8 @@ var pct = function (p) { return unit(p) < p.price ? Math.round((1 - unit(p) / p.
 var avail = function (p) { return !p.out && (p.stock === null || p.stock > 0); };
 var imgSrc = function (id) { return '/api/img/' + encodeURIComponent(id) + '?v=2'; };
 var mono = function (n) { return String(n).trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase(); };
-function addOf(p, sel) { var t = 0; (p.variants || []).forEach(function (g, i) { var o = g.opts[sel[i] || 0]; if (o) t += o.add; }); return t; }
-function optLabel(p, sel) { return (p.variants || []).map(function (g, i) { var o = g.opts[sel[i] || 0]; return g.name + ': ' + (o ? o.l : ''); }).join(', '); }
+function addOf(p, sel) { var t = 0; (p.variants || []).forEach(function (g, i) { var o = g.opts[sel[i] === undefined ? 0 : sel[i]]; if (o) t += o.add; }); return t; }
+function optLabel(p, sel) { return (p.variants || []).map(function (g, i) { var o = g.opts[sel[i] === undefined ? 0 : sel[i]]; return o ? g.name + ': ' + o.l : ''; }).filter(Boolean).join(', '); }
 function lineKey(id, sel) { return id + '|' + sel.join('.'); }
 function waNum() { var n = String(S.wa || '').replace(/\D/g, ''); if (n.indexOf('0') === 0) n = '62' + n.slice(1); else if (n.indexOf('8') === 0) n = '62' + n; return n; }
 function waLink(t) { var n = waNum(); return n ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(t) : ''; }
@@ -184,7 +184,7 @@ function renderShop() { renderHeader(); renderToolbar(); renderGrid(); renderBar
 /* ---------- modal varian ---------- */
 function openPick(id) {
   var p = prod(id); if (!p) return;
-  ui.pick = { id: id, sel: (p.variants || []).map(function () { return 0; }), qty: 1 };
+  ui.pick = { id: id, sel: (p.variants || []).map(function (g) { return g.opt ? -1 : 0; }), qty: 1 };
   renderModal();
 }
 function renderModal() {
@@ -195,7 +195,7 @@ function renderModal() {
   el.innerHTML = '<div class="mcard" role="dialog" aria-label="Pilih varian ' + esc(p.name) + '"><div class="mh"><div><span class="eyebrow">' + esc(p.sub || CATS[p.cat]) + '</span><h3>' + esc(p.name) + '</h3></div><button class="btn icon" data-act="pclose" aria-label="Tutup">' + ICON.x + '</button></div>'
     + (p.desc ? '<p class="desc" style="-webkit-line-clamp:3">' + esc(p.desc) + '</p>' : '')
     + (p.variants || []).map(function (g, gi) {
-      return '<div class="vg"><span class="gl">' + esc(g.name) + '</span><div class="vopts">' + g.opts.map(function (o, oi) {
+      return '<div class="vg"><span class="gl">' + esc(g.name) + (g.opt ? ' (opsional)' : '') + '</span><div class="vopts">' + g.opts.map(function (o, oi) {
         return '<button class="vo' + (k.sel[gi] === oi ? ' on' : '') + '" data-act="vsel" data-g="' + gi + '" data-i="' + oi + '">' + esc(o.l) + (o.add ? '<small>+' + rp(o.add) + '</small>' : '') + '</button>';
       }).join('') + '</div></div>';
     }).join('')
@@ -308,7 +308,7 @@ function renderCart() {
     else if (m2) detail = payDetail(m2);
     body = '<div class="pbody"><div class="sec">' + items.map(function (x) {
       var p = x.p;
-      return '<div class="ci">' + thumb(p) + '<div class="cinfo"><b>' + esc(p.name) + '</b>' + (p.variants && p.variants.length ? '<span class="sub">' + esc(optLabel(p, x.c.sel)) + '</span>' : '') + '<span class="sub">' + rp(x.u) + ' × ' + x.c.qty + ' = ' + rp(x.u * x.c.qty) + '</span>'
+      return '<div class="ci">' + thumb(p) + '<div class="cinfo"><b>' + esc(p.name) + '</b>' + (optLabel(p, x.c.sel) ? '<span class="sub">' + esc(optLabel(p, x.c.sel)) + '</span>' : '') + '<span class="sub">' + rp(x.u) + ' × ' + x.c.qty + ' = ' + rp(x.u * x.c.qty) + '</span>'
         + (p.info ? '<label>' + esc(p.info) + '<input type="text" data-info="' + esc(x.c.k) + '" value="' + esc(x.c.info) + '" autocomplete="off"></label>' : '')
         + '<div class="crow">' + stepper(x.c.k, x.c.qty) + '<button class="link danger" data-act="rm" data-k="' + esc(x.c.k) + '">Hapus</button></div></div></div>';
     }).join('') + '</div>'
@@ -409,8 +409,8 @@ function adminForm() {
     + '<label>Stok<input type="text" inputmode="numeric" id="f_stock" value="' + (p.stock === null || p.stock === undefined ? '' : p.stock) + '" placeholder="Kosongkan jika tanpa batas"></label>'
     + '<p class="hint">Stok berkurang otomatis saat pesanan masuk dan kembali jika pesanan dibatalkan. Untuk produk digital yang tidak terbatas, kosongkan saja.</p>'
     + '<label>Deskripsi<textarea id="f_desc" rows="3">' + esc(p.desc) + '</textarea></label>'
-    + '<div class="vbox"><b>Varian (opsional)</b><p class="hint">Contoh grup "Ukuran" dengan pilihan satu per baris. Untuk pilihan yang lebih mahal, tulis tambahan harga di belakangnya, misalnya <b>Large +4000</b>. Pembeli wajib memilih satu pilihan per grup.</p>'
-    + vs.map(function (g, i) { return '<label>Nama grup ' + (i + 1) + '<input type="text" data-vname="' + i + '" value="' + esc(g.name) + '" placeholder="' + (i === 0 ? 'Ukuran' : i === 1 ? 'Suhu' : 'Durasi') + '"></label><label>Pilihan (satu per baris)<textarea data-vopts="' + i + '" rows="3">' + esc(optText(g)) + '</textarea></label>'; }).join('') + '</div>'
+    + '<div class="vbox"><b>Varian (opsional)</b><p class="hint">Contoh grup "Ukuran" dengan pilihan satu per baris. Untuk pilihan yang lebih mahal, tulis tambahan harga di belakangnya, misalnya <b>Large +4000</b>. Pembeli wajib memilih satu pilihan per grup, kecuali grup itu dicentang opsional. Grup yang hanya punya satu pilihan otomatis opsional, cocok untuk tambahan seperti garansi.</p>'
+    + vs.map(function (g, i) { return '<label>Nama grup ' + (i + 1) + '<input type="text" data-vname="' + i + '" value="' + esc(g.name) + '" placeholder="' + (i === 0 ? 'Ukuran' : i === 1 ? 'Suhu' : 'Durasi') + '"></label><label>Pilihan (satu per baris)<textarea data-vopts="' + i + '" rows="3">' + esc(optText(g)) + '</textarea></label><label class="chk"><input type="checkbox" data-vopt="' + i + '"' + (g.opt ? ' checked' : '') + '> Opsional, pembeli boleh tidak memilih</label>'; }).join('') + '</div>'
     + '<label>Data yang diminta dari pembeli (opsional)<input type="text" id="f_info" value="' + esc(p.info) + '" placeholder="Contoh: ID Game + Server, atau Email akun"></label>'
     + '<label class="chk"><input type="checkbox" id="f_out"' + (p.out ? ' checked' : '') + '> Tandai habis (abaikan stok)</label>'
     + '<button class="btn primary" data-act="psave"' + (ui.busy ? ' disabled' : '') + '>Simpan produk</button>';
@@ -424,7 +424,8 @@ function readVariants() {
       var m = line.match(/^(.*?)\s*\+\s*([\d.,]+)\s*$/);
       opts.push(m && m[1] ? { l: m[1].trim(), add: num(m[2]) } : { l: line, add: 0 });
     });
-    if (name && opts.length) out.push({ name: name, opts: opts });
+    var oc = root.querySelector('[data-vopt="' + i + '"]');
+    if (name && opts.length) out.push({ name: name, opts: opts, opt: !!(oc && oc.checked) || opts.length === 1 });
   });
   return out;
 }
@@ -700,7 +701,7 @@ root.addEventListener('click', function (e) {
       break;
     case 'pick': openPick(id); break;
     case 'pclose': ui.pick = null; renderModal(); break;
-    case 'vsel': ui.pick.sel[Number(t.dataset.g)] = Number(t.dataset.i); renderModal(); break;
+    case 'vsel': { var gi = Number(t.dataset.g), oi = Number(t.dataset.i), gp = prod(ui.pick.id).variants[gi]; ui.pick.sel[gi] = (gp.opt && ui.pick.sel[gi] === oi) ? -1 : oi; renderModal(); break; }
     case 'vq': ui.pick.qty = Math.max(1, Math.min(99, ui.pick.qty + Number(t.dataset.d))); renderModal(); break;
     case 'vadd': {
       var pk = ui.pick; if (addLine(pk.id, pk.sel, pk.qty)) { ui.pick = null; renderModal(); afterCart(); toast('Masuk keranjang.'); }
@@ -798,7 +799,7 @@ Promise.all([
   cart = cart.filter(function (c) {
     var p = c && c.id && S && prod(c.id); if (!p || !(c.qty > 0) || !Array.isArray(c.sel)) return false;
     var vs = p.variants || []; if (c.sel.length !== vs.length) return false;
-    return vs.every(function (g, i) { return g.opts[c.sel[i]]; });
+    return vs.every(function (g, i) { return g.opts[c.sel[i]] || (g.opt && c.sel[i] === -1); });
   }).map(function (c) { return { k: lineKey(c.id, c.sel), id: c.id, sel: c.sel, qty: Math.min(99, c.qty | 0), info: String(c.info || '') }; });
   saveCart();
   renderAll();
