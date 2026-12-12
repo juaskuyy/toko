@@ -36,11 +36,13 @@ Proyek Pages, Custom domains, Set up a custom domain, isi domain Anda.
 HTTPS aktif otomatis.
 
 ## Langkah 6. Mulai pakai
-1. Buka `domainanda.com/#admin` atau klik "Admin" di bawah halaman. Masuk dengan ADMIN_PASSWORD.
+1. Buka domain Anda lalu pilih "Saya Admin" (atau langsung `domainanda.com/#admin`). Masuk dengan ADMIN_PASSWORD.
 2. Tab Pengaturan: isi nama toko, nomor WhatsApp (format 08xxx atau 628xxx), detail pembayaran dan gambar QRIS. Klik Simpan pengaturan.
 3. Tab Produk: hapus produk "Contoh", tambah produk Anda. Kolom Stok kosong = tanpa batas (cocok untuk produk digital).
 4. Tab Voucher: buat kode diskon. Voucher contoh PROMO10 nonaktif.
-5. Tab Transaksi: pesanan dari web masuk otomatis (Menunggu bayar). Ubah ke Lunas setelah pembayaran diterima, atau Batal untuk mengembalikan stok.
+5. Antrean Aktif: pesanan dari web masuk otomatis (Menunggu bayar). Tekan Tandai lunas setelah pembayaran diterima, lalu Proses dan Selesai. Batal mengembalikan stok. Halaman menyegarkan diri tiap 20 detik.
+6. Riwayat Pesanan: semua transaksi, catat transaksi manual, unduh CSV. Laporan Keuangan: pendapatan, grafik, produk terlaris.
+7. Varian produk (ukuran, suhu, durasi, dan lain-lain): di Manajemen Produk, bagian Varian. Satu pilihan per baris, tambahan harga ditulis di belakang, misalnya `Large +4000`.
 
 ## Catatan
 - Batas gratis Cloudflare: 100.000 permintaan fungsi per hari, D1 5 GB. Cukup untuk toko kecil. Foto produk juga lewat fungsi, jadi pakai foto ukuran kecil (otomatis dikecilkan).
