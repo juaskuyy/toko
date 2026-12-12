@@ -374,7 +374,9 @@ export async function onRequest(context) {
     if (method === 'GET' && parts[0] === 'img' && parts[1]) {
       const r = await db.prepare('SELECT type,data FROM images WHERE id=?').bind(parts[1]).first();
       if (!r) return new Response('Not found', { status: 404 });
-      return new Response(r.data, {
+      // D1 mengembalikan BLOB sebagai array angka, ubah dulu ke byte.
+      const data = r.data instanceof ArrayBuffer || ArrayBuffer.isView(r.data) ? r.data : new Uint8Array(r.data || []);
+      return new Response(data, {
         headers: { 'content-type': r.type, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' },
       });
     }
