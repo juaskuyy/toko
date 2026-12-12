@@ -134,7 +134,8 @@ function cleanVariants(a) {
       const l = str(o && o.l, 40);
       if (l) opts.push({ l, add: int(o.add, 0, 1e8) || 0 });
     }
-    if (name && opts.length) out.push({ name, opts });
+    // Grup dengan satu pilihan otomatis opsional (tambahan yang boleh dilewati).
+    if (name && opts.length) out.push({ name, opts, opt: !!(g && g.opt) || opts.length === 1 });
   }
   return out;
 }
@@ -268,8 +269,13 @@ async function buildOrder(db, b, { web }) {
     const labels = [];
     const sel = Array.isArray(r.sel) ? r.sel : [];
     for (const [gi, g] of parseVariants(p.variants).entries()) {
-      let idx = int(sel[gi], 0, g.opts.length - 1);
-      if (sel[gi] === undefined || sel[gi] === null || idx === null) {
+      const raw = sel[gi];
+      if (g.opt && (raw === undefined || raw === null || Number(raw) === -1)) {
+        picked.push(-1);
+        continue;
+      }
+      let idx = int(raw, 0, g.opts.length - 1);
+      if (raw === undefined || raw === null || idx === null) {
         if (web) return { error: 'Pilih ' + g.name + ' untuk ' + p.name + '.' };
         idx = 0;
       }
