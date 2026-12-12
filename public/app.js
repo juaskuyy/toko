@@ -73,7 +73,7 @@ var prod = function (id) { return S.products.filter(function (p) { return p.id =
 var unit = function (p) { return (p.promo > 0 && p.promo < p.price) ? p.promo : p.price; };
 var pct = function (p) { return unit(p) < p.price ? Math.round((1 - unit(p) / p.price) * 100) : 0; };
 var avail = function (p) { return !p.out && (p.stock === null || p.stock > 0); };
-var imgSrc = function (id) { return '/api/img/' + encodeURIComponent(id); };
+var imgSrc = function (id) { return '/api/img/' + encodeURIComponent(id) + '?v=2'; };
 var mono = function (n) { return String(n).trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase(); };
 function addOf(p, sel) { var t = 0; (p.variants || []).forEach(function (g, i) { var o = g.opts[sel[i] || 0]; if (o) t += o.add; }); return t; }
 function optLabel(p, sel) { return (p.variants || []).map(function (g, i) { var o = g.opts[sel[i] || 0]; return g.name + ': ' + (o ? o.l : ''); }).join(', '); }
